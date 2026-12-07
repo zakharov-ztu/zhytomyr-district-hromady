@@ -83,6 +83,55 @@ const hSeries=(i,id,color)=>({name:byId[id].name,color,get:y=>val(i,y,id)});
 const medSeries=i=>({name:'Медіана району',color:'var(--muted)',get:y=>median(Object.values(i.values[y]||{}))});
 const chartCard=(i,series,title)=>`<div class="card"><h2>${esc(title||i.name)}, ${esc(i.unit)}</h2>${srcLine(i,yearsOf(i).join(', '))}${lineChart(i,series)}</div>`;
 
+// Сильні та слабкі сторони. Оцінюються лише показники, де напрям «краще» зрозумілий.
+const get=n=>I[find(n)];
+const pop=id=>val(get('Населення'),defYear(get('Населення')),id);
+const area=id=>val(get('Площа'),defYear(get('Площа')),id);
+function peers(id){
+  const f=h=>[Math.log(pop(h.id)),Math.log(area(h.id))];
+  const sd=[0,1].map(k=>{const a=H.map(h=>f(h)[k]),m=a.reduce((x,y)=>x+y)/a.length;return Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/a.length)});
+  const me=f(byId[id]);
+  return H.filter(h=>h.id!==id).map(h=>({h,d:Math.hypot(...f(h).map((v,k)=>(v-me[k])/sd[k]))+(h.type===byId[id].type?0:.5)})).sort((a,b)=>a.d-b.d).slice(0,5).map(x=>x.h);
+}
+const at=(name,y)=>id=>get(name)?val(get(name),y,id):null;
+const METRICS=[
+ {n:'Власні доходи на мешканця',a:'Фінанси',d:1,u:'грн',y:'2025',f:at('Власні доходи на мешканця','2025'),approx:1},
+ {n:'ПДФО на мешканця',a:'Фінанси',d:1,u:'грн',y:'2025',f:at('ПДФО на мешканця','2025'),approx:1},
+ {n:'Приріст власних доходів 2021–2025 (номінальний)',a:'Фінанси',d:1,u:'%',y:'2021–2025',f:id=>{const g=get('Власні доходи (без трансфертів)'),a=val(g,'2021',id),b=val(g,'2025',id);return a>0&&b!=null?(b/a-1)*100:null}},
+ {n:'Частка трансфертів у доходах',a:'Фінанси',d:-1,u:'%',y:'2025',f:at('Частка трансфертів у доходах','2025')},
+ {n:'Рівень дотаційності',a:'Фінанси',d:-1,u:'%',y:'2025',f:at('Рівень дотаційності (базова дотація / доходи заг. фонду)','2025')},
+ {n:'Частка капітальних видатків',a:'Видатки',d:1,u:'%',y:'2025',f:at('Частка капітальних видатків','2025')},
+ {n:'Частка оплати праці у видатках',a:'Видатки',d:-1,u:'%',y:'2025',f:at('Частка оплати праці у видатках','2025')},
+ {n:'Витрати на апарат / власні доходи загального фонду',a:'Видатки',d:-1,u:'%',y:'2025',f:at('Витрати на апарат управління / власні доходи заг. фонду','2025')},
+ {n:'Компаній на 1000 мешканців',a:'Бізнес',d:1,u:'од.',y:'2025',f:at('Компаній на 1000 мешканців','2025'),approx:1},
+ {n:'Працівників компаній на 1000 мешканців',a:'Бізнес',d:1,u:'осіб',y:'2025',f:id=>{const e=at('Працівники компаній','2025')(id);return e==null?null:e/pop(id)*1000},approx:1},
+ {n:'Частка прибуткових компаній',a:'Бізнес',d:1,u:'%',y:'2025',f:at('Частка прибуткових компаній','2025')},
+];
+function assess(id){
+  const ps=peers(id);
+  const rows=METRICS.map(m=>{const v=m.f(id),pv=ps.map(p=>m.f(p.id)).filter(x=>x!=null);if(v==null||pv.length<3)return null;
+    const med=median(pv),dist=median(H.map(h=>m.f(h.id)).filter(x=>x!=null)),pct=m.u==='%';
+    // поріг: 5 в.п. для відсотків (для приросту 15 в.п.), 15% відхилення для решти
+    const gap=pct?v-med:med?(v-med)/Math.abs(med)*100:0,thr=pct?(m.y.includes('–')?15:5):15;
+    const score=gap*m.d/thr;
+    return {...m,v,med,dist,score,verdict:score>=1?1:score<=-1?-1:0,diff:`${gap>0?'+':'−'}${nf(Math.abs(gap),pct?1:0)}${pct?' в.п.':'%'}`}}).filter(Boolean);
+  return {ps,rows};
+}
+function report(h){
+  const {ps,rows}=assess(h.id);
+  const good=rows.filter(r=>r.verdict>0).sort((a,b)=>b.score-a.score),bad=rows.filter(r=>r.verdict<0).sort((a,b)=>a.score-b.score);
+  const item=r=>`<li><b>${r.approx?'≈ ':''}${esc(r.n)}:</b> ${fmt(r.v,r.u)} проти ${fmt(r.med,r.u)} у подібних (${r.diff})</li>`;
+  const list=(a,empty)=>a.length?`<ul>${a.map(item).join('')}</ul>`:`<p>${empty}</p>`;
+  const names=a=>a.slice(0,2).map(r=>r.n.charAt(0).toLowerCase()+r.n.slice(1)).join('; ');
+  const summary=`Із ${rows.length} оцінених показників кращі за подібні громади ${good.length}, гірші ${bad.length}, на їхньому рівні ${rows.length-good.length-bad.length}.`
+    +(good.length?` Найпомітніші переваги: ${names(good)}.`:'')+(bad.length?` Найбільше відставання: ${names(bad)}.`:'');
+  return `<div class="card report"><div class="head"><h2>Сильні та слабкі сторони</h2><button id="print">Друк / зберегти PDF</button></div>
+   <p>${esc(summary)}</p>
+   <div class="src">Подібні громади (за населенням, площею й типом): ${ps.map(p=>`<a href="#profile" data-id="${p.id}">${esc(p.name)}</a> (≈ ${nf(pop(p.id))} осіб)`).join(', ')}.${pop(h.id)>100000?' Увага: громада значно більша за всі інші в районі, тому порівняння умовне.':''}</div>
+   <div class="grid"><div><h3>▲ Сильні сторони</h3>${list(good,'Помітних переваг не виявлено.')}</div><div><h3>▼ Слабкі сторони</h3>${list(bad,'Помітних відставань не виявлено.')}</div></div>
+   <div class="scroll"><table><tr><th>Показник</th><th>Рік</th><th>Громада</th><th>Подібні</th><th>Район</th><th>Оцінка</th></tr>${rows.map(r=>`<tr><td>${r.approx?'≈ ':''}${esc(r.n)} <small>(${r.a}; краще ${r.d>0?'більше':'менше'})</small></td><td>${r.y}</td><td>${fmt(r.v,r.u)}</td><td>${fmt(r.med,r.u)}</td><td>${fmt(r.dist,r.u)}</td><td>${['▼ слабше','на рівні','▲ сильніше'][r.verdict+1]}</td></tr>`).join('')}</table></div>
+   <div class="src">Як рахується: порівняння з медіаною 5 подібних громад. «Сильніше / слабше» означає відхилення від 5 в.п. для часток (15 в.п. для приросту) або від 15% для інших показників. Це орієнтир для обговорення, а не офіційна оцінка; причини відхилень потребують перевірки. ≈ означає, що оцінка населення без дати. Джерела: OpenBudget API; YC.Market (YouControl), лише юрособи зі звітністю за 2025 р. за юридичною адресою; населення з порталу «Децентралізація».</div></div>`;
+}
 function viewProfile(){
   const h=byId[S.h];
   const key=['Населення','Площа','Власні доходи на мешканця','Видатки на мешканця','Частка трансфертів у доходах','Частка капітальних видатків','Декларації відносно населення','Діючі заклади загальної середньої освіти'];
@@ -94,8 +143,9 @@ function viewProfile(){
   }</table></div><div class="src">Джерело: ${[...new Set(I.filter(i=>i.sector===s).map(i=>esc(i.source)+links(i)))].join('; ')}</div></details></div>`).join('');
   main.innerHTML=`<div class="filters"><label>Громада<select id="h">${hSelect(S.h)}</select></label></div>
    <p>${esc(h.name)} ${esc(h.type)} громада, центр: ${esc(h.center)}. <a href="${esc(h.url)}" target="_blank" rel="noopener">Паспорт на «Децентралізації»</a></p>
-   <div class="tiles">${tiles}</div><div class="grid">${dyn}</div><div class="grid">${secs}</div>
-   <div class="card"><details><summary><b>Діючі школи (${h.schools.length})</b></summary><div class="scroll"><table><tr><th>Заклад</th><th>Тип</th><th>Населений пункт</th></tr>${h.schools.map(s=>`<tr>${s.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div><div class="src">Джерело: ЄДЕБО, 2026</div></details></div>`;
+   <div class="tiles">${tiles}</div>${report(h)}<div class="grid">${dyn}</div><div class="noprint"><div class="grid">${secs}</div></div>
+   <div class="card noprint"><details><summary><b>Діючі школи (${h.schools.length})</b></summary><div class="scroll"><table><tr><th>Заклад</th><th>Тип</th><th>Населений пункт</th></tr>${h.schools.map(s=>`<tr>${s.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div><div class="src">Джерело: ЄДЕБО, 2026</div></details></div>`;
+  $('#print').onclick=()=>print();
   $('#h').onchange=e=>{S.h=e.target.value;render()};
 }
 
