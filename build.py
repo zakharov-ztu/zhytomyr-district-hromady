@@ -21,6 +21,7 @@ for s in read("src/schools.csv"):
     if s["Статус"] == "працює":
         hromady[s["katottg"]]["schools"].append([s["Назва закладу освіти"], s["Тип закладу"], s["Населений пункт"].split(",")[0]])
 geo = json.load(open("src/hromady_boundaries.geojson", encoding="utf-8"))
-out = dict(hromady=list(hromady.values()), indicators=list(ind.values()), geo=geo)
+out = dict(hromady=list(hromady.values()), indicators=list(ind.values()), geo=geo,
+           index=json.load(open("src/index.json", encoding="utf-8")))
 open("data/data.js", "w", encoding="utf-8").write("window.DATA=" + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";")
 print(len(hromady), "громад,", len(ind), "показників")

@@ -185,7 +185,44 @@ function viewAbout(){
   <div class="card"><h2>Каталог показників</h2><div class="scroll"><table><tr><th>Показник</th><th>Сфера</th><th>Одиниця</th><th>Роки</th><th>Джерело</th></tr>${I.map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.sector)}</td><td>${esc(i.unit)}</td><td>${yearsOf(i).join(', ')}</td><td>${esc(i.source)}${links(i)}</td></tr>`).join('')}</table></div></div>${YC.length?`<div class="card"><h2>Подяки</h2><p>${ycThanks()}</p><ul>${YC.map(i=>`<li>${esc(i.name)}: ${esc(i.source)}${links(i)}</li>`).join('')}</ul></div>`:''}`;
 }
 
-const TABS={map:['Карта і рейтинг',viewMap],profile:['Профіль громади',viewProfile],compare:['Порівняння',viewCompare],budget:['Динаміка бюджетів',viewBudget],about:['Про дані',viewAbout]};
+const IX=D.index;
+const XU=['грн','грн','грн','грн','%','%','%','%','грн','%'];
+const xName=n=>IX.names[n].replace(/^X\d+ /,'').replace(/, %$/,'');
+function viewIndex(){
+  const h=byId[S.h],d=IX.h[S.h],all=[...H].sort((a,b)=>a.name.localeCompare(b.name,'uk'));
+  const meter=(t,v)=>`<div class="row sec"><span>${t}</span>${bar(v,100)}<span>${v} зі 100</span></div>`;
+  main.innerHTML=`<div class="card"><h2>Пробний індекс спроможності</h2><p>Це профіль із трьох складових, а не рейтинг. Загального місця тут немає: за різних припущень місце типової громади змінюється приблизно на 10 позицій із 31. Індекс є пробним і неофіційним.</p></div>
+  <div class="filters"><label>Громада<select id="h">${hSelect(S.h)}</select></label></div>
+  <div class="grid"><div class="card"><h2>${esc(h.name)}: профіль</h2><div class="src">0–100 показує позицію серед 31 громади району, а не абсолютну спроможність.</div>
+   ${meter('Людський потенціал',d.hp)}${meter('Гуманітарно-економічний',d.he)}${meter('Фінансова спроможність',d.fin)}<div class="src">Інституційна спроможність не оцінена: бракує даних.</div>
+   <p>Фінансовий рівень за балами: <b>${d.level}</b> (${d.score} з можливих від −10 до 20).<br>Тип бюджету: <b>${d.kind}</b> (ПДФО ${nf(d.pit,1)}%, земля та єдиний податок ${nf(d.rent,1)}% власних доходів загального фонду). Не оцінюється як плюс чи мінус.<br>Податкоспроможність за дотаціями 2025 р.: <b>${d.tax}</b>.</p></div>
+  <div class="card"><h2>З чого складається фінансовий бал</h2><div class="src">Бюджет 2025, OpenBudget. ≈ на жителя: оцінка населення без дати.</div><div class="scroll"><table><tr><th>Показник</th><th>Значення</th><th>Краще</th><th>Квартилі району</th><th>Бали</th></tr>${d.x.slice(0,10).map((v,n)=>`<tr><td>X${n+1} ${XU[n]==='грн'?'≈ ':''}${esc(xName(n))}</td><td>${fmt(v,XU[n])}</td><td>${IX.dir[n]>0?'більше':'менше'}</td><td>${[...IX.cut[n]].sort((a,b)=>a-b).map(c=>nf(c,XU[n]==='%'?1:0)).join(' / ')}</td><td>${d.points[n]>0?'+':''}${d.points[n]}</td></tr>`).join('')}</table></div></div></div>
+  <div class="card"><h2>Усі громади (за абеткою)</h2><div class="scroll"><table><tr><th>Громада</th><th>Людський</th><th>Гуманітарно-економічний</th><th>Фінансовий</th><th>Фінансовий рівень (бали)</th><th>Тип бюджету</th></tr>${all.map(a=>{const x=IX.h[a.id];return `<tr><td><a href="#index" data-ix="${a.id}">${esc(a.name)}</a></td><td>${x.hp}</td><td>${x.he}</td><td>${x.fin}</td><td>${x.level} (${x.score})</td><td>${x.kind}</td></tr>`}).join('')}</table></div></div>
+  <div class="card"><h2>Методика</h2>
+  <h3>Основа</h3><ul><li>Каркас груп відповідає <a href="https://mininfra.gov.ua/news/minrozvytku-proponuie-onovyty-pidkhody-do-otsinky-spromozhnosti-terytorialnykh-hromad" target="_blank" rel="noopener">підходу Мінрозвитку</a> (4 групи, 24 критерії; ваги не опубліковані). Це не офіційна оцінка Мінрозвитку.</li>
+  <li>Фінансові показники та бали: <a href="https://decentralization.gov.ua/uploads/attachment/document/1332/%D0%90%D0%BD%D0%B0%D0%BB%D1%96%D1%82%D0%B8%D1%87%D0%BD%D0%B5_%D0%B4%D0%BE%D1%81%D0%BB%D1%96%D0%B4%D0%B6%D0%B5%D0%BD%D0%BD%D1%8F_%D1%89%D0%BE%D0%B4%D0%BE_%D0%BE%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%BE%D1%97_%D0%9C%D0%B5%D1%82%D0%BE%D0%B4%D0%B8%D0%BA%D0%B8_%D0%B7_%D0%B4%D0%BE%D0%B4%D0%B0%D1%82%D0%BA%D0%B0%D0%BC%D0%B8.pdf" target="_blank" rel="noopener">аналітичне дослідження ЦППР за підтримки U-LEAD, 2023</a> (за методом тесту К. Брауна).</li>
+  <li>Побудова складених показників: <a href="https://www.oecd.org/en/publications/handbook-on-constructing-composite-indicators-methodology-and-user-guide_9789264043466-en.html" target="_blank" rel="noopener">OECD/JRC Handbook</a>.</li></ul>
+  <h3>Фінансові бали</h3><ul><li>Кожен із X1–X10 ділиться на чверті серед 31 громади: найкраща +2, далі +1, 0, найгірша −1.</li>
+  <li>Сума: 10 і більше високий, 5–9 оптимальний, 1–4 задовільний, від −4 до 0 низький, −5 і менше критичний. Рівні є відносними всередині району.</li>
+  <li>Дослідження має 11 показників. X11 (частка місцевих податків) тут не оцінюється: висока частка може означати як фіскальну автономію, так і нестачу ПДФО. Тому показано тип бюджету.</li>
+  <li>Напрями «краще більше / менше» відновлені з опублікованих результатів дослідження (збіг рівнів 83%).</li>
+  <li>X2 і X7 наближені: немає поділу видатків за фондами, тому взято видатки без капітальних (для X7 також без реверсної дотації). Звірка з даними дослідження за 2021 р.: медіанна розбіжність за кожним показником до 4,1%.</li>
+  <li>X5: базова дотація / (доходи загального фонду + дотація); для реверсної дотації значення від’ємне.</li></ul>
+  <h3>Субіндекси 0–100</h3><ul><li>Кожен показник переводиться в шкалу від найгіршої (0) до найкращої (100) громади району; субіндекс є простим середнім.</li>
+  <li>Людський потенціал: населення та щільність (логарифм), частка пацієнтів 0–17 років (більше краще) і 60+ (менше краще), НСЗУ 2026.</li>
+  <li>Гуманітарно-економічний: компанії та працівники на 1000 жителів, дохід компаній на жителя (логарифм), єдиний податок на жителя, плата за землю на км² (2025; YC.Market, OpenBudget).</li>
+  <li>Фінансовий: X1–X10.</li></ul>
+  <h3>Тип бюджету</h3><p>«Трудова»: ПДФО переважає над платою за землю разом з єдиним податком. «Аграрно-рентна»: навпаки. «Змішана»: різниця менша за 10 в.п. ПДФО включає податок із зарплат бюджетників, а єдиний податок платять не лише аграрії.</p>
+  <h3>Обмеження</h3><ul><li>Немає даних про ФОП, безробіття, ВПО, динаміку населення, адмінпослуги, прозорість і проєкти.</li>
+  <li>Компанії враховані за юридичною адресою, лише зі звітністю за 2025 р.</li>
+  <li>Населення без дати впливає на всі показники на жителя. Для Андрушківської дані НСЗУ не враховані.</li>
+  <li>Між 2024 і 2025 роками фінансовий рівень змінився б у 14 громад, тож один рік не є сталою характеристикою.</li>
+  <li>Саме значення індексу податкоспроможності (ст. 99 БКУ) не обчислюється; показано лише діапазон за фактом базової чи реверсної дотації.</li></ul></div>`;
+  $('#h').onchange=e=>{S.h=e.target.value;render()};
+  main.querySelectorAll('[data-ix]').forEach(a=>a.onclick=e=>{e.preventDefault();S.h=a.dataset.ix;render();scrollTo(0,0)});
+}
+
+const TABS={map:['Карта і рейтинг',viewMap],profile:['Профіль громади',viewProfile],compare:['Порівняння',viewCompare],index:['Індекс спроможності',viewIndex],budget:['Динаміка бюджетів',viewBudget],about:['Про дані',viewAbout]};
 function render(){
   tip.hidden=true;
   $('#nav').innerHTML=Object.entries(TABS).map(([k,[t]])=>`<a href="#${k}" class="${k===S.tab?'on':''}">${t}</a>`).join('');
